@@ -7,36 +7,31 @@ import os
 import json
 import re
 from PIL import Image
+from comfy_api.latest import io, ui
 
 
-class PNGPromptExtractor:
-    """
-    A ComfyUI node that extracts prompt metadata from PNG files.
-    Accepts a filepath from ImageFolderPicker.
-    Returns prompts and generation parameters.
-    """
-    
+class PNGPromptExtractor(io.ComfyNode):
+    """Extracts prompt metadata and generation parameters from PNG files."""
+
     @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "filepath": ("STRING", {
-                    "default": "",
-                    "multiline": False,
-                    "placeholder": "Full path to PNG file"
-                }),
-            },
-            "optional": {},
-        }
-    
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "STRING", "STRING", "STRING", "STRING")
-    RETURN_NAMES = ("prompt_json", "positive_prompt", "negative_prompt", "sampler", "scheduler", "cfg", "seed")
-    OUTPUT_NODE = True
-    FUNCTION = "extract_prompt"
-    CATEGORY = "image"
-    DESCRIPTION = "Extract embedded prompt metadata from PNG files. Connect filepath from ImageFolderPicker. Returns prompts and generation parameters."
-    
-    def extract_prompt(self, filepath="", **kwargs):
+    def define_schema(cls):
+        return io.Schema(
+            node_id="PNGPromptExtractor",
+            display_name="PNG Prompt Extractor 📝",
+            category="image/Folder Picker",
+            description="Extract embedded prompt metadata from PNG files. Connect filepath from ImageFolderPicker. Returns prompts and generation parameters.",
+            is_output_node=True,
+            inputs=[io.String.Input("filepath", default="", placeholder="Full path to PNG file")],
+            outputs=[io.String.Output(display_name=n) for n in
+                     ("prompt_json", "positive_prompt", "negative_prompt", "sampler", "scheduler", "cfg", "seed")],
+        )
+
+    @classmethod
+    def execute(cls, filepath="") -> io.NodeOutput:
+        return cls._extract(filepath)
+
+    @classmethod
+    def _extract(cls, filepath):
         """Extract prompt and parameters from PNG metadata."""
         prompt_json = ""
         positive_prompt = ""
@@ -48,34 +43,30 @@ class PNGPromptExtractor:
         
         # Validate input
         if not filepath or not os.path.exists(filepath) or not filepath.lower().endswith('.png'):
-            return {"ui": {"text": ["Invalid or missing PNG file"]}, 
-                    "result": (prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)}
+            return cls._output(["Invalid or missing PNG file"], prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)
         
         try:
             with Image.open(filepath) as img:
                 if img.format != "PNG":
-                    return {"ui": {"text": ["File is not a valid PNG"]}, 
-                            "result": (prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)}
+                    return cls._output(["File is not a valid PNG"], prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)
                 
                 # ComfyUI format (JSON workflow)
                 if "prompt" in img.info:
                     prompt_json = img.info["prompt"]
-                    positive_prompt, negative_prompt = self._extract_comfyui_prompts(prompt_json)
-                    sampler, scheduler, cfg, seed = self._extract_comfyui_params(prompt_json)
+                    positive_prompt, negative_prompt = cls._extract_comfyui_prompts(prompt_json)
+                    sampler, scheduler, cfg, seed = cls._extract_comfyui_params(prompt_json)
                 
                 # A1111/WebUI format (text parameters)
                 elif "parameters" in img.info:
                     params_text = img.info["parameters"]
                     prompt_json = json.dumps({"parameters": params_text})
-                    positive_prompt, negative_prompt = self._extract_a1111_prompts(params_text)
-                    sampler, scheduler, cfg, seed = self._extract_a1111_params(params_text)
+                    positive_prompt, negative_prompt = cls._extract_a1111_prompts(params_text)
+                    sampler, scheduler, cfg, seed = cls._extract_a1111_params(params_text)
                 else:
-                    return {"ui": {"text": ["No prompt metadata found in PNG"]}, 
-                            "result": (prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)}
+                    return cls._output(["No prompt metadata found in PNG"], prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)
                     
         except Exception as e:
-            return {"ui": {"text": [f"Error: {str(e)}"]}, 
-                    "result": (prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)}
+            return cls._output([f"Error: {str(e)}"], prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)
         
         # Display UI
         display_lines = []
@@ -93,10 +84,14 @@ class PNGPromptExtractor:
             if params:
                 display_lines.append(params)
         
-        return {"ui": {"text": display_lines if display_lines else ["No data extracted"]}, 
-                "result": (prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)}
+        return cls._output(display_lines if display_lines else ["No data extracted"], prompt_json, positive_prompt, negative_prompt, sampler, scheduler, cfg, seed)
     
-    def _extract_a1111_prompts(self, params_text):
+    @staticmethod
+    def _output(lines, *result):
+        return io.NodeOutput(*result, ui=ui.PreviewText("\n".join(lines)))
+
+    @classmethod
+    def _extract_a1111_prompts(cls, params_text):
         """Extract positive and negative prompts from A1111 parameters using regex."""
         # Split at "Negative prompt:" marker
         neg_match = re.search(r'\nNegative prompt:\s*(.+?)(?=\nSteps:|$)', params_text, re.DOTALL)
@@ -105,7 +100,8 @@ class PNGPromptExtractor:
         
         return (positive, negative)
     
-    def _extract_a1111_params(self, params_text):
+    @classmethod
+    def _extract_a1111_params(cls, params_text):
         """Extract generation parameters from A1111 metadata using regex."""
         sampler = re.search(r'Sampler:\s*([^,\n]+)', params_text)
         scheduler = re.search(r'Schedule type:\s*([^,\n]+)', params_text)
@@ -119,26 +115,27 @@ class PNGPromptExtractor:
             seed.group(1).strip() if seed else ""
         )
     
-    def _extract_comfyui_prompts(self, prompt_json):
+    @classmethod
+    def _extract_comfyui_prompts(cls, prompt_json):
         """Extract prompts from ComfyUI JSON workflow."""
         try:
             workflow = json.loads(prompt_json)
             
             # Find conditioning nodes connected to samplers
-            used_positive, used_negative = self._find_used_conditioning_nodes(workflow)
+            used_positive, used_negative = cls._find_used_conditioning_nodes(workflow)
             
             # Follow conditioning chains to find actual text nodes
-            actual_positive = {self._follow_conditioning_chain(node_id, workflow) 
+            actual_positive = {cls._follow_conditioning_chain(node_id, workflow) 
                              for node_id in used_positive}
-            actual_negative = {self._follow_conditioning_chain(node_id, workflow) 
+            actual_negative = {cls._follow_conditioning_chain(node_id, workflow) 
                              for node_id in used_negative}
             actual_positive.discard(None)
             actual_negative.discard(None)
             
             # Extract text from nodes
-            positive_texts = [self._extract_text_from_node(node_id, workflow) 
+            positive_texts = [cls._extract_text_from_node(node_id, workflow) 
                             for node_id in actual_positive]
-            negative_texts = [self._extract_text_from_node(node_id, workflow) 
+            negative_texts = [cls._extract_text_from_node(node_id, workflow) 
                             for node_id in actual_negative]
             
             positive = "\n".join(filter(None, positive_texts))
@@ -148,7 +145,8 @@ class PNGPromptExtractor:
         except:
             return ("", "")
     
-    def _extract_comfyui_params(self, prompt_json):
+    @classmethod
+    def _extract_comfyui_params(cls, prompt_json):
         """Extract generation parameters from ComfyUI JSON workflow."""
         try:
             workflow = json.loads(prompt_json)
@@ -193,7 +191,8 @@ class PNGPromptExtractor:
         except:
             return ("", "", "", "")
     
-    def _find_used_conditioning_nodes(self, workflow):
+    @classmethod
+    def _find_used_conditioning_nodes(cls, workflow):
         """Find which conditioning nodes are actually connected to samplers."""
         used_positive = set()
         used_negative = set()
@@ -226,7 +225,8 @@ class PNGPromptExtractor:
         
         return (used_positive, used_negative)
     
-    def _follow_conditioning_chain(self, node_id, workflow, visited=None):
+    @classmethod
+    def _follow_conditioning_chain(cls, node_id, workflow, visited=None):
         """Follow conditioning references to find the actual text encoding node."""
         if visited is None:
             visited = set()
@@ -245,11 +245,12 @@ class PNGPromptExtractor:
         # Follow conditioning input
         if "conditioning" in inputs and isinstance(inputs["conditioning"], list):
             next_node = str(inputs["conditioning"][0])
-            return self._follow_conditioning_chain(next_node, workflow, visited)
+            return cls._follow_conditioning_chain(next_node, workflow, visited)
         
         return None
     
-    def _extract_text_from_node(self, node_id, workflow):
+    @classmethod
+    def _extract_text_from_node(cls, node_id, workflow):
         """Extract text from a text encoding node."""
         if node_id not in workflow:
             return ""

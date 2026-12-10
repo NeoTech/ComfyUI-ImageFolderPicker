@@ -15,7 +15,7 @@ A custom node for ComfyUI that allows you to browse a folder of images and selec
 - **Preview Navigation**: Navigate between images in preview mode using arrow keys or on-screen buttons
 - **Delete Images**: Delete button on each thumbnail (with confirmation dialog) to remove unwanted images
 - **Subfolder Support**: Navigate into subfolders; toggle folder visibility with the 📁/📂 button
-- **Jump to Selected**: Click 📍 button to jump to the page containing the currently selected image
+- **Jump to Selected**: Click 📍 button to scroll to the currently selected image
 - **Alpha Channel Output**: Each tab outputs both the image and its alpha channel as a mask
 - **Auto-Refresh**: Folders are monitored for changes and thumbnails update automatically
 - **Smart Watching**: Only the active tab's folder is monitored to minimize resource usage
@@ -55,9 +55,9 @@ A custom node for ComfyUI that allows you to browse a folder of images and selec
 
 - **Sort buttons** (Az, 📅↓, 📅↑): Sort by name or date
 - **📁/📂 button**: Toggle subfolder visibility
-- **📍 button**: Jump to the page containing the selected image
+- **📍 button**: Scroll to the selected image
 - **Size dropdown**: Change thumbnail size (64-320px)
-- **Page buttons**: Navigate by 1, 5, 10, or 100 pages
+- **Scrolling**: The gallery scrolls instead of paging
 
 ## Outputs
 
