@@ -2,6 +2,10 @@
 
 A custom node for ComfyUI that allows you to browse a folder of images and select one from a thumbnail gallery directly within the node interface.
 
+> **Nodes 2.0 compatible.** The nodes use the V3 schema and the gallery is a DOM widget, so it works in both the classic canvas and the Nodes 2.0 (Vue) renderer. It requires a ComfyUI build that ships `comfy_api.latest`.
+>
+> **Upgrading:** workflows saved with older versions load and are converted automatically, but API-format prompts that send `folder1`/`selected_image1` are no longer read. All nodes now live under `image/Folder Picker`.
+
 ## Features
 
 - **5 Independent Tabs**: Load up to 5 different images simultaneously from different folders
