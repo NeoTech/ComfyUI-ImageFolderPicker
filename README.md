@@ -104,3 +104,7 @@ If `watchdog` is not installed, the node works normally but requires manual refr
 ## License
 
 MIT License
+
+## Development
+
+The gallery UI is an [egui](https://github.com/emilk/egui) app compiled to WebAssembly. The compiled output is committed in `web/js/gallery/`, so installing the node needs no Rust, Node.js or build step. To change the UI, edit `gallery-src/src/lib.rs` and run `gallery-src/build.ps1` (needs Rust with the `wasm32-unknown-unknown` target and a `wasm-bindgen-cli` matching the version in `gallery-src/Cargo.lock`). `web/js/imageFolderPicker.js` is a thin shim that mounts the canvas and connects it to ComfyUI.
